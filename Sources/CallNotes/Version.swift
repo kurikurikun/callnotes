@@ -1,3 +1,3 @@
 enum AppInfo {
-    static let version = "0.3"
+    static let version = "0.4"
 }
