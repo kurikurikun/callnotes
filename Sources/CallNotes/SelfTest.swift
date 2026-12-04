@@ -31,6 +31,34 @@ enum SelfTest {
             while done.wait(timeout: .now()) == .timedOut { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
             exit(0)
         }
+        if let i = args.firstIndex(of: "--prompt"), args.count > i + 1 {
+            // Prints the summary prompt for a call folder (background included, transcript cut short).
+            // Add --send to call Claude and write summary-test.md in that folder (summary.md is untouched).
+            Prefs.register()
+            let folder = URL(fileURLWithPath: args[i + 1])
+            guard let meta = CallStore.readMeta(folder),
+                  let t = try? String(contentsOf: folder.appendingPathComponent("transcript.md"), encoding: .utf8)
+            else { print("no meta.json or transcript.md in \(folder.path)"); exit(1) }
+            let p = Summarizer.prompt(meta: meta, transcript: t)
+            let cut = p.components(separatedBy: "<transcript>").first ?? p
+            print(cut + "<transcript>… \(t.count) characters …</transcript>")
+            print("\nPast calls used: " + WorkContext.pastCalls(for: meta).map { $0.folder.lastPathComponent }.joined(separator: ", "))
+            if args.contains("--send") {
+                let done = DispatchSemaphore(value: 0)
+                Task {
+                    do {
+                        if case .done(let text) = try await Summarizer.summarise(meta: meta, transcript: t) {
+                            try text.write(to: folder.appendingPathComponent("summary-test.md"), atomically: true, encoding: .utf8)
+                            print("\nwrote summary-test.md")
+                        } else { print("skipped (no key or network)") }
+                    } catch { print("FAILED: \(error.localizedDescription)") }
+                    done.signal()
+                }
+                done.wait()
+            }
+            exit(0)
+        }
+        if args.contains("--index") { Prefs.register(); WorkContext.writeIndex(); print("wrote _index.md"); exit(0) }
         if args.contains("--calendars") {
             // Writes which calendars and today's events the app can see (titles only).
             var out = "access: \(CalendarLink.status.rawValue) (3 = full)\n"

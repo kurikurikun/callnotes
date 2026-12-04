@@ -95,6 +95,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.Key.retentionDays) private var retentionDays = 0
     @AppStorage("useCalendar") private var useCalendar = true
     @AppStorage("appendTranscript") private var appendTranscript = true
+    @AppStorage("useWorkContext") private var useWorkContext = true
     @AppStorage("watchInbox") private var watchInbox = true
     @State private var apiKey = ""
     @State private var hasKey = Keychain.get() != nil
@@ -176,6 +177,9 @@ struct SettingsView: View {
                 }
                 TextField("Claude model", text: $claudeModel)
                 Toggle("Add the full transcript at the end of summary.md", isOn: $appendTranscript)
+                Toggle("Use background from the _context folder and past calls", isOn: $useWorkContext)
+                Text("Reads _context/work.md, a matching brief in _context/briefs, and up to 3 earlier calls with the same people. Leave it on for more accurate summaries.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Picker("Summary language", selection: $summaryLanguage) {
                     Text("English").tag("en")
                     Text("Japanese").tag("ja")

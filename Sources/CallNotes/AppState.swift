@@ -30,7 +30,7 @@ final class AppState: ObservableObject {
         refreshRecent()
         unfinished = WorkSession.loadAll()
         UpdateChecker.shared.start()
-        Task.detached { CallStore.applyRetention() }
+        Task.detached { CallStore.applyRetention(); WorkContext.writeIndex() }
         Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.checkInbox() }
         }
@@ -338,6 +338,7 @@ final class AppState: ObservableObject {
             notify("Summary failed", error.localizedDescription)
         }
         try? CallStore.writeMeta(meta, call.folder)
+        Task.detached { WorkContext.writeIndex() }
         lastFinished = CallInfo(folder: call.folder, meta: meta)
         refreshRecent()
     }

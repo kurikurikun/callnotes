@@ -20,6 +20,18 @@ Menu-bar app for move-ment: records any online call (Meet, Teams, Zoom, anything
 - `Summarizer.swift` – Claude Messages API, key in Keychain (`co.move-ment.callnotes`). No key / no network → summary skipped, run later from Recent calls.
 - `AppState.swift` – menu state, jobs run one at a time, 2-minute silence warning on the system track, notifications.
 
+## Background for summaries (optional)
+
+Summaries get better when Claude knows who you work with. CallNotes reads these files from the output folder, if they exist, and adds them to the summary prompt (Settings → Summary → "Use background…"):
+
+- `_context/work.md`: your company, clients, people, projects and a glossary of names and terms. Write it by hand or have Claude keep it up to date.
+- `_context/briefs/YYYY-MM-DD_HHmm_<title>.md`: a brief for one meeting. The brief closest to the call's start time (within 2 hours) is used, and a title match wins.
+- Up to 3 earlier summaries with the same "their side" label or a shared title word. The summary then gets a "Since last time" section.
+
+After every summary CallNotes rewrites `_index.md` in the output folder: one entry per call with who, a gist and the action items. An assistant (Claude Code, claude.ai with Google Drive, etc.) can read it to answer "what did we agree?". Nothing in `_context` is part of this repo.
+
+Test without spending a call: `CallNotes --prompt <call folder> [-outputFolder dir]` prints the prompt with the background; add `--send` to write `summary-test.md` in that folder. `CallNotes --index` rewrites `_index.md`.
+
 ## Known limits
 
 - One speaker label per side (no diarisation within the call's other side).

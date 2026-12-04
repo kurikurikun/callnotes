@@ -23,7 +23,7 @@ enum Summarizer {
         let note = meta.singleTrack == true
             ? "\n\nNote: this is a single-microphone recording (e.g. an in-person meeting) with no speaker labels. Attribute statements to people only where the transcript makes it clear."
             : ""
-        return filled + note + "\n\nHere is the transcript:\n\n<transcript>\n\(transcript)\n</transcript>"
+        return filled + note + WorkContext.promptBlock(for: meta) + "\n\nHere is the transcript:\n\n<transcript>\n\(transcript)\n</transcript>"
     }
 
     static func summarise(meta: CallMeta, transcript: String) async throws -> Outcome {
