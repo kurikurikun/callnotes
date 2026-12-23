@@ -41,7 +41,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>NSAudioCaptureUsageDescription</key>
   <string>CallNotes records what the other participants say. Audio stays on this Mac.</string>
   <key>NSCalendarsFullAccessUsageDescription</key>
-  <string>CallNotes reads the meeting happening now to fill in the call title and the other side's company. It never changes your calendar.</string>
+  <string>CallNotes reads the meeting happening now to fill in the call title and the other side's company, and reminds you to record before a call. It never changes your calendar.</string>
   <key>NSHumanReadableCopyright</key><string>© 2026 move-ment</string>
 </dict></plist>
 EOF

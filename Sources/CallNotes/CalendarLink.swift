@@ -65,10 +65,25 @@ enum CalendarLink {
             }
     }
 
-    private static func score(_ e: EKEvent, _ now: Date) -> Double {
+    static func suggestion(_ e: EKEvent) -> Suggestion {
+        let t = (e.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return Suggestion(title: t, theirLabel: theirLabel(e), eventTitle: t, start: e.startDate)
+    }
+
+    /// Worth a recording reminder: has a video link or other people invited, and not declined.
+    static func isCall(_ e: EKEvent) -> Bool {
+        let people = (e.attendees ?? []).filter { $0.participantType != .room && $0.participantType != .resource }
+        if people.contains(where: { $0.isCurrentUser && $0.participantStatus == .declined }) { return false }
+        return hasVideoLink(e) || people.contains { !$0.isCurrentUser }
+    }
+
+    static func hasVideoLink(_ e: EKEvent) -> Bool {
         let text = [e.url?.absoluteString, e.location, e.notes].compactMap { $0 }.joined(separator: " ").lowercased()
-        let online = ["meet.google.com", "teams.microsoft.com", "teams.live.com", "zoom.us", "webex.com"].contains { text.contains($0) }
-        return (online ? 10_000 : 0) - abs(e.startDate.timeIntervalSince(now)) / 60
+        return ["meet.google.com", "teams.microsoft.com", "teams.live.com", "zoom.us", "webex.com"].contains { text.contains($0) }
+    }
+
+    static func score(_ e: EKEvent, _ now: Date) -> Double {
+        (hasVideoLink(e) ? 10_000 : 0) - abs(e.startDate.timeIntervalSince(now)) / 60
     }
 
     /// Company names from guests' email domains, skipping our own and free mail.

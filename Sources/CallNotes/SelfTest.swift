@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import EventKit
 
 /// Hidden test: `CallNotes --selftest <ours.audio> <theirs.audio> [-outputFolder dir]`
 /// Fakes a crashed two-track recording (their audio also leaks into the mic at
@@ -58,6 +59,32 @@ enum SelfTest {
             }
             exit(0)
         }
+        if args.contains("--test-reminders") {
+            // Checks which events get a reminder, using made-up events that are never saved.
+            let now = Date()
+            func ev(_ title: String, _ startsIn: Double, link: Bool = true, allDay: Bool = false) -> EKEvent {
+                let e = EKEvent(eventStore: CalendarLink.store)
+                e.title = title
+                e.startDate = now.addingTimeInterval(startsIn)
+                e.endDate = e.startDate.addingTimeInterval(1800)
+                e.isAllDay = allDay
+                if link { e.notes = "Join: https://meet.google.com/abc-defg-hij" }
+                return e
+            }
+            let cases: [(EKEvent, Bool)] = [
+                (ev("in 3 min", 180), false), (ev("in 2 min", 120), true), (ev("in 10 s", 10), true),
+                (ev("4 min ago", -240), true), (ev("6 min ago", -360), false),
+                (ev("no link or guests", 60, link: false), false), (ev("all day", 60, allDay: true), false),
+            ]
+            var ok = true
+            for (e, want) in cases {
+                let got = !CallReminder.due([e], now: now).isEmpty
+                if got != want { ok = false }
+                print("\(got == want ? "ok  " : "FAIL") \(e.title ?? ""): \(got ? "reminds" : "no reminder")")
+            }
+            if !MainActor.assumeIsolated({ testReminderPanels(snapshots: args.last) }) { ok = false }
+            exit(ok ? 0 : 1)
+        }
         if args.contains("--index") { Prefs.register(); WorkContext.writeIndex(); print("wrote _index.md"); exit(0) }
         if args.contains("--calendars") {
             // Writes which calendars and today's events the app can see (titles only).
@@ -109,6 +136,57 @@ enum SelfTest {
         }
         while done.wait(timeout: .now()) == .timedOut { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
         exit(0)
+    }
+
+    /// Shows both panels, clicks one, and checks when the stop reminder appears.
+    /// If the last argument is a folder, pictures of the panels are saved there.
+    @MainActor
+    static func testReminderPanels(snapshots: String?) -> Bool {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        let panel = ReminderPanel.shared
+        var ok = true
+        func check(_ name: String, _ pass: Bool) {
+            if !pass { ok = false }
+            print("\(pass ? "ok  " : "FAIL") \(name)")
+        }
+        func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+        func snapshot(_ name: String) {
+            wait(0.5)
+            var isDir: ObjCBool = false
+            guard let dir = snapshots, FileManager.default.fileExists(atPath: dir, isDirectory: &isDir), isDir.boolValue,
+                  let v = panel.panel?.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            v.cacheDisplay(in: v.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name))
+        }
+
+        let limit = Prefs.longCallMinutes * 60
+        AppState.shared.remindToStop(limit - 1)
+        check("no stop reminder just before \(Prefs.longCallMinutes) min", panel.panel == nil)
+        AppState.shared.remindToStop(limit)
+        check("stop reminder at \(Prefs.longCallMinutes) min", panel.panel != nil)
+        snapshot("stop.png")
+        panel.close()
+        AppState.shared.remindToStop(limit + 1799)
+        check("quiet for the next 30 min", panel.panel == nil)
+        AppState.shared.remindToStop(limit + 1800)
+        check("reminds again after 30 min", panel.panel != nil)
+
+        CallReminder.shared.show(.init(title: "Maersk kickoff", theirLabel: "Maersk", eventTitle: "Maersk kickoff", start: Date()))
+        snapshot("start.png")
+
+        var clicked = false
+        panel.show(icon: "record.circle", title: "Click test", text: "Test", action: "Start recording", dismiss: "Not this one") { clicked = true }
+        wait(0.3)
+        if let w = panel.panel {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                if let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: w.frame.width - 60, y: 28), modifierFlags: [],
+                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber,
+                                              context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(e, atStart: false) }
+            }
+            while let e = NSApp.nextEvent(matching: .any, until: Date().addingTimeInterval(0.5), inMode: .default, dequeue: true) { NSApp.sendEvent(e) }
+        }
+        check("one click on the button works without focusing the app", clicked && panel.panel == nil && !NSApp.isActive)
+        return ok
     }
 
     @MainActor

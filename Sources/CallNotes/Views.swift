@@ -93,6 +93,8 @@ struct SettingsView: View {
     @AppStorage(Prefs.Key.claudeModel) private var claudeModel = Prefs.defaultClaudeModel
     @AppStorage(Prefs.Key.promptTemplate) private var prompt = Prefs.defaultPrompt
     @AppStorage(Prefs.Key.retentionDays) private var retentionDays = 0
+    @AppStorage(Prefs.Key.remindBeforeCalls) private var remindBeforeCalls = true
+    @AppStorage(Prefs.Key.longCallMinutes) private var longCallMinutes = 90
     @AppStorage("useCalendar") private var useCalendar = true
     @AppStorage("appendTranscript") private var appendTranscript = true
     @AppStorage("useWorkContext") private var useWorkContext = true
@@ -116,6 +118,18 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Fill in title and their side from my calendar", isOn: $useCalendar)
                     .onChange(of: useCalendar) { if useCalendar { Task { _ = await CalendarLink.requestAccess() } } }
+                Toggle("Remind me to record 2 minutes before calls in my calendar", isOn: $remindBeforeCalls)
+                    .onChange(of: remindBeforeCalls) { if remindBeforeCalls { Task { _ = await CalendarLink.requestAccess() } } }
+                if remindBeforeCalls && CalendarLink.status != .fullAccess {
+                    Text("Calendar access is off, so there are no reminders. Turn it on in System Settings → Privacy & Security → Calendars.")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+                Picker("Remind me to stop recording after", selection: $longCallMinutes) {
+                    Text("Never").tag(0)
+                    Text("1 hour").tag(60)
+                    Text("1.5 hours").tag(90)
+                    Text("2 hours").tag(120)
+                }
                 Picker("Delete audio after", selection: $retentionDays) {
                     Text("Never").tag(0)
                     Text("7 days").tag(7)
@@ -247,7 +261,7 @@ struct WelcomeView: View {
                 state.downloadModel()
             }
             step(done: cal == .fullAccess, title: "Calendar (optional)",
-                 text: "Fills in the call title and the other side’s company from the meeting in your calendar. Read-only.") {
+                 text: "Fills in the call title and the other side’s company from the meeting in your calendar, and reminds you to record 2 minutes before a call. Read-only.") {
                 Task { _ = await CalendarLink.requestAccess(); cal = CalendarLink.status }
             }
             if let s = state.jobStatus { Text(s).font(.callout).foregroundStyle(.secondary) }

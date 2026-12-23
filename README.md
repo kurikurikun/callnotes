@@ -8,7 +8,7 @@ Menu-bar app for move-ment: records any online call (Meet, Teams, Zoom, anything
 - `./release.sh 0.3 "what changed"` – notarized GitHub release (Developer ID Mac only). Installed copies see it in the menu and update themselves.
 - Download: https://github.com/kurikurikun/callnotes/releases/latest
 - Icon: `./Icon/make.sh` re-renders `Icon/AppIcon.icns` + `docs/icon.png` from `Icon/makeicon.swift` (same family as Peripheral Speed and Day Offload).
-- Needs macOS 15+, Apple Silicon, Xcode (SwiftPM pulls WhisperKit 1.1.1).
+- Needs macOS 15+, Apple Silicon, Xcode (SwiftPM pulls WhisperKit 1.1.1). With only the Command Line Tools, the macOS 27 SDK fails on SwiftUI’s `@State`; `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift build` compiles.
 - Signing: Developer ID if present; otherwise the self-signed "CallNotes Local Signing" cert in the login keychain (made Nov 2026, 10 years), which keeps the app identity stable so macOS keeps its permissions across rebuilds. With neither, ad-hoc signing and permissions are re-asked every build.
 - Self-test (no call needed): `CallNotes --selftest ours.aiff theirs.aiff -outputFolder /tmp/x` fakes a crashed two-track recording with speaker echo, then runs recovery → .m4a → transcription → merge and prints `transcript.md`.
 
@@ -19,6 +19,7 @@ Menu-bar app for move-ment: records any online call (Meet, Teams, Zoom, anything
 - `Transcriber.swift` – WhisperKit, model downloaded once to `Application Support/CallNotes/Models` (path remembered so it loads offline). Each track is split at pauses (≥ 0.3 s) into utterances; language is detected per utterance, and every 4 s inside utterances longer than 8 s, restricted to ja/en in Auto (WhisperKit's built-in per-window detection silently falls back to English, so it isn't used). Same-language neighbours are grouped into ≤28 s chunks and transcribed with that language fixed; segment starts are moved to the first sound. Merge: drops lines that sit in silence on their own track (hallucinations); where the same speech is on both tracks (echo: > 60 % of the shorter line's character bigrams in the other, > 50 % time overlap) keeps the louder copy.
 - `Summarizer.swift` – Claude Messages API, key in Keychain (`co.move-ment.callnotes`). No key / no network → summary skipped, run later from Recent calls.
 - `AppState.swift` – menu state, jobs run one at a time, 2-minute silence warning on the system track, notifications.
+- `Reminders.swift` – a floating panel (not a notification: banners vanish and are muted by Focus and screen sharing) offers to start recording 2 minutes before calendar events that have a video link or other guests, unless you declined them. When a recording passes 1.5 hours (1 h / 2 h / never in Settings → General) it asks whether to stop, then again every 30 minutes. It never stops a recording by itself. Test: `CallNotes --test-reminders [folder for pictures]`.
 
 ## Background for summaries (optional)
 

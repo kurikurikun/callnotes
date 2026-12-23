@@ -21,6 +21,7 @@ final class AppState: ObservableObject {
     private var timer: Timer?
     private var lastSound = Date()
     private var silenceNotified = false
+    private var nextStopReminder: Int? // seconds into the call; nil = use the setting
     private var tail: Task<Void, Never>?
 
     // MARK: launch
@@ -30,6 +31,7 @@ final class AppState: ObservableObject {
         refreshRecent()
         unfinished = WorkSession.loadAll()
         UpdateChecker.shared.start()
+        CallReminder.shared.start()
         Task.detached { CallStore.applyRetention(); WorkContext.writeIndex() }
         Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.checkInbox() }
@@ -93,6 +95,8 @@ final class AppState: ObservableObject {
             lastSound = Date()
             silent = false
             silenceNotified = false
+            nextStopReminder = nil
+            ReminderPanel.shared.close()
             elapsed = "0:00"
             timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.tick() }
@@ -109,6 +113,7 @@ final class AppState: ObservableObject {
     func stop() async {
         guard mode == .recording, let r = recorder, var w = session else { return }
         timer?.invalidate(); timer = nil
+        ReminderPanel.shared.close()
         await r.stop()
         recorder = nil
         session = nil
@@ -126,12 +131,27 @@ final class AppState: ObservableObject {
         elapsed = secs >= 3600 ? String(format: "%d:%02d:%02d", secs / 3600, (secs / 60) % 60, secs % 60)
                                : String(format: "%d:%02d", secs / 60, secs % 60)
         if secs % 10 == 0 { w.lastUpdate = Date(); session = w; try? w.save() }
+        remindToStop(secs)
         let quiet = Date().timeIntervalSince(lastSound)
         silent = quiet >= 120
         if silent && !silenceNotified {
             silenceNotified = true
             notify("No sound from the call", "Nothing has played on this Mac for 2 minutes. Check the output device, or that the call isn’t muted.")
         }
+    }
+
+    /// Only reminds, never stops by itself: a long call must not lose its ending.
+    func remindToStop(_ secs: Int) {
+        let limit = Prefs.longCallMinutes * 60
+        guard limit > 0, secs >= nextStopReminder ?? limit else { return }
+        nextStopReminder = secs + 30 * 60
+        ReminderPanel.shared.show(
+            icon: "stop.circle",
+            title: "Still recording – \(elapsed)",
+            text: "Has the call finished? If you keep recording, you’ll be reminded again in 30 minutes.",
+            action: "Stop recording", dismiss: "Keep recording") {
+                Task { await AppState.shared.stop() }
+            }
     }
 
     private func heardSound() {

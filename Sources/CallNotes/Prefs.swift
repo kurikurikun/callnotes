@@ -17,6 +17,8 @@ enum Prefs {
         static let promptTemplate = "promptTemplate"
         static let retentionDays = "retentionDays"     // 0 = never delete
         static let welcomeDone = "welcomeDone"
+        static let remindBeforeCalls = "remindBeforeCalls"
+        static let longCallMinutes = "longCallMinutes" // 0 = never remind
     }
 
     static let defaultOutputFolder = FileManager.default.homeDirectoryForCurrentUser
@@ -66,6 +68,8 @@ enum Prefs {
             Key.promptTemplate: defaultPrompt,
             Key.retentionDays: 0,
             Key.welcomeDone: false,
+            Key.remindBeforeCalls: true,
+            Key.longCallMinutes: 90,
         ])
     }
 
@@ -81,6 +85,8 @@ enum Prefs {
     static var promptTemplate: String { nonEmpty(d.string(forKey: Key.promptTemplate)) ?? defaultPrompt }
     static var retentionDays: Int { d.integer(forKey: Key.retentionDays) }
     static var welcomeDone: Bool { d.bool(forKey: Key.welcomeDone) }
+    static var remindBeforeCalls: Bool { d.bool(forKey: Key.remindBeforeCalls) }
+    static var longCallMinutes: Int { d.integer(forKey: Key.longCallMinutes) }
 
     /// Where a downloaded Whisper model was saved, so it can load with no network.
     static func modelPath(_ model: String) -> String? { d.string(forKey: "modelPath." + model) }
