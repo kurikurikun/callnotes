@@ -5,7 +5,7 @@ Menu-bar app for move-ment: records any online call (Meet, Teams, Zoom, anything
 ## Build
 
 - `./build.sh` – builds, signs (see Signing) and installs `/Applications/CallNotes.app`. `./build.sh --zip` also writes `build/CallNotes-<v>.zip`.
-- `./release.sh 0.3 "what changed"` – notarized GitHub release (Developer ID Mac only). Installed copies see it in the menu and update themselves.
+- `./release.sh 0.3 "what changed"` – notarized GitHub release from a Mac with the Developer ID certificate. Without one: Actions tab → Release → Run workflow. Installed copies see it in the menu and update themselves.
 - Download: https://github.com/kurikurikun/callnotes/releases/latest
 - Icon: `./Icon/make.sh` re-renders `Icon/AppIcon.icns` + `docs/icon.png` from `Icon/makeicon.swift` (same family as Peripheral Speed and Day Offload).
 - Needs macOS 15+, Apple Silicon, Xcode (SwiftPM pulls WhisperKit 1.1.1). With only the Command Line Tools, the macOS 27 SDK fails on SwiftUI’s `@State`; `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift build` compiles.

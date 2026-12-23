@@ -66,7 +66,7 @@ else
 fi
 
 if [ "$1" = "--release" ]; then
-  [ -n "$IDENTITY" ] || { echo "error: a release needs the Developer ID certificate (Chris's M1 Mac mini)" >&2; exit 1; }
+  [ -n "$IDENTITY" ] || { echo "error: no Developer ID certificate on this Mac – release from GitHub instead: Actions tab → Release" >&2; exit 1; }
   PROFILE="${NOTARY_PROFILE:-peripheralspeed-notary}"
   echo "submitting to Apple notary service…"
   ditto -c -k --keepParent "$APP" "$T/notarize.zip"

@@ -12,7 +12,8 @@ Menu-bar call recorder for move-ment (Chris, kurikurikun). Records any online ca
 
 - `./build.sh` — dev build into /Applications. Needs macOS 15+, Apple Silicon, Xcode (WhisperKit via SwiftPM).
 - `./release.sh 0.3 "what changed"` — pulls, sets `AppInfo.version` in `Sources/CallNotes/Version.swift`, commits, `./build.sh --release` (Developer ID sign, notarize with keychain profile `peripheralspeed-notary`, staple, Gatekeeper gate), tags `vX.Y`, publishes a GitHub Release with BOTH `CallNotes-X.Y.zip` and `CallNotes.zip` (move-ment.co's download button and the in-app updater use `releases/latest/download/CallNotes.zip`).
-- Notarized releases only from Chris's M1 Mac mini (cert + notary profile there, Team ID PNDN4CQY5T).
+- Release from GitHub (no particular Mac): Actions tab → **Release** → Run workflow (version + notes). `.github/workflows/release.yml` imports the Developer ID .p12 (Team ID PNDN4CQY5T) and notary login from repo secrets into a temp keychain on a macos-26 runner and runs `build.sh --release`. Secrets: `DEVELOPER_ID_P12` (base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_APPLE_ID`, `NOTARY_APP_PASSWORD`. Never put these in the repo or in chat.
+- `./release.sh` (the older way) only works on a Mac that has the certificate and the notary profile.
 
 ## Auto-update (Sources/CallNotes/Update.swift)
 

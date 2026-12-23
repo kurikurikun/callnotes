@@ -1,0 +1,108 @@
+# Release CallNotes from GitHub — no particular Mac needed (same setup as Day Offload).
+#
+# Run it from the repo's Actions tab → "Release" → Run workflow, with a version (e.g. 1.5)
+# and a line on what changed. It sets the version, runs build.sh --release (Developer ID
+# signing, Apple notarization, Gatekeeper gate), tags vX.Y and publishes the GitHub Release
+# with CallNotes-X.Y.zip and CallNotes.zip (the in-app update and move-ment.co both use
+# releases/latest).
+#
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   DEVELOPER_ID_P12           the "Developer ID Application" certificate + private key,
+#                              exported from Keychain Access as .p12, then base64-encoded
+#   DEVELOPER_ID_P12_PASSWORD  the password chosen when exporting it
+#   NOTARY_APPLE_ID            the Apple ID of the developer account
+#   NOTARY_APP_PASSWORD        an app-specific password from account.apple.com
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version number, e.g. 1.5"
+        required: true
+      notes:
+        description: "What changed (shown on the release page)"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: macos-26
+    env:
+      VERSION: ${{ inputs.version }}
+      NOTES: ${{ inputs.notes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Use the newest Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          [ -n "$XC" ] && sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Check the version number
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::Version must look like 1.5"; exit 1; }
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::v$VERSION already exists. Pick a new version number."; exit 1
+          fi
+
+      - name: Set up a temporary keychain with the signing certificate and notary login
+        env:
+          P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          APP_PASSWORD: ${{ secrets.NOTARY_APP_PASSWORD }}
+        run: |
+          for s in P12 P12_PASSWORD APPLE_ID APP_PASSWORD; do
+            [ -n "${!s}" ] || { echo "::error::A repository secret is missing ($s). See the list at the top of release.yml."; exit 1; }
+          done
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          KCPW="$(uuidgen)"
+          security create-keychain -p "$KCPW" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KCPW" "$KC"
+          security default-keychain -s "$KC"
+          security list-keychains -d user -s "$KC"
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KCPW" "$KC" >/dev/null
+          security find-identity -v -p codesigning "$KC" | grep -q "Developer ID Application" \
+            || { echo "::error::The .p12 has no Developer ID Application identity."; exit 1; }
+          xcrun notarytool store-credentials callnotes-ci --apple-id "$APPLE_ID" \
+            --team-id PNDN4CQY5T --password "$APP_PASSWORD" --keychain "$KC"
+
+      - name: Set the version
+        run: |
+          sed -i '' "s/static let version = \"[^\"]*\"/static let version = \"$VERSION\"/" Sources/CallNotes/Version.swift
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git diff --quiet || git commit -q -am "Version $VERSION"
+
+      - name: Build, sign and notarize (build.sh --release)
+        run: NOTARY_PROFILE=callnotes-ci ./build.sh --release
+
+      - name: Tag and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git push -q origin HEAD:main
+          git tag "v$VERSION"
+          git push -q origin "v$VERSION"
+          gh release create "v$VERSION" "build/CallNotes-$VERSION.zip" build/CallNotes.zip \
+            --title "v$VERSION" \
+            --notes "$NOTES
+
+          macOS 15 or later · Apple Silicon · notarized by Apple. Unzip, drag **CallNotes.app** to Applications, open."
+
+      - name: Remove the temporary keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true

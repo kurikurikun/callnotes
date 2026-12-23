@@ -1,0 +1,24 @@
+# Compile check on every push: catches build errors before anyone pulls or releases.
+name: Build
+on:
+  push:
+    branches: [main]
+    paths: ["Sources/**", "Package.*", ".github/workflows/build.yml"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the newest Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          [ -n "$XC" ] && sudo xcode-select -s "$XC"
+          xcodebuild -version
+      - name: Compile
+        run: swift build -c release --arch arm64
+      - name: Reminder checks
+        timeout-minutes: 2
+        run: $(swift build -c release --arch arm64 --show-bin-path)/CallNotes --test-reminders
